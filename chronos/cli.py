@@ -62,7 +62,8 @@ def cmd_add(args) -> None:
         schedule = args.cron
 
     job = Job(kind=args.kind, schedule=schedule, target_name=args.target,
-              params=params, name=args.name, catch_up_once=args.catch_up)
+              params=params, name=args.name, catch_up_once=args.catch_up,
+              max_runs=args.max_runs)
     saved = JobStore().insert_job(job)
     print("added:")
     print(_fmt(saved))
@@ -100,6 +101,8 @@ def main(argv=None) -> None:
     a.add_argument("--cron", help="recurring: cron expression (interpreted in Europe/Berlin)")
     a.add_argument("--catch-up", dest="catch_up", action="store_true",
                    help="recurring: fire once even if a slot was missed")
+    a.add_argument("--max-runs", dest="max_runs", type=int,
+                   help="recurring: auto-pause after this many fires")
     a.add_argument("--param", action="append", help="key=value (repeatable)")
     a.set_defaults(func=cmd_add)
 

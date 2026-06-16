@@ -46,6 +46,7 @@ def api_schedule():
             {
                 "id": j.id, "name": j.name, "kind": j.kind, "status": j.status,
                 "schedule": j.schedule, "target": j.target_name,
+                "run_count": j.run_count, "max_runs": j.max_runs,
                 "next_run_at": _iso(j.next_run_at), "last_run_at": _iso(j.last_run_at),
             }
             for j in jobs

@@ -29,6 +29,7 @@ class FakeStore:
     def apply(self, job, decision, now, fired):
         job.status = decision.new_status
         job.next_run_at = decision.new_next_run_at
+        job.run_count = decision.new_run_count
         if fired:
             job.last_run_at = now
 
@@ -198,6 +199,32 @@ def test_fire_is_logged_as_chronos_metis_run():
     assert run.metrics["target"] == "ping"
     assert run.metrics["kind"] == "recurring"
     assert run.metrics["trigger_ok"] is True
+
+
+def test_recurring_with_max_runs_fires_three_times_then_pauses():
+    # The headline demo: every-15s job, max_runs=3 -> 3 fires, 3 chronos runs,
+    # then it pauses itself and never fires again.
+    target, calls = _counting_target()
+    job = Job(kind="recurring", schedule="* * * * * */15", target_name="ping",
+              next_run_at=_utc(2026, 6, 16, 7, 0), id="lim", max_runs=3, run_count=0)
+    store = FakeStore([job])
+    reg = _registry_with("ping", target)
+    tracker = FakeTracker()
+
+    # Three successive due ticks, 15s apart.
+    base = _utc(2026, 6, 16, 7, 0)
+    for i in range(5):  # extra ticks prove it stays paused
+        now = base + timedelta(seconds=15 * i)
+        # keep it "due" each cycle as the daemon would (next_run_at advanced by apply)
+        tick(store, reg, tracker, now=max(now, job.next_run_at or now), grace=GRACE)
+
+    assert len(calls) == 3
+    assert len(tracker.runs) == 3
+    assert job.status == PAUSED
+    assert job.run_count == 3
+    # all three runs carry the same job_id, in order
+    job_ids = [run.metrics["job_id"] for _, run in tracker.runs]
+    assert job_ids == ["lim", "lim", "lim"]
 
 
 def test_missed_run_is_not_logged_as_a_fire():

@@ -28,6 +28,8 @@ class Job:
     name: Optional[str] = None
     status: str = ACTIVE
     catch_up_once: bool = False     # recurring: fire once even if a slot was missed
+    max_runs: Optional[int] = None  # recurring: auto-pause after this many fires (None = unlimited)
+    run_count: int = 0              # recurring: fires so far (counts only actual fires)
     next_run_at: Optional[datetime] = None
     last_run_at: Optional[datetime] = None
     created_at: Optional[datetime] = None

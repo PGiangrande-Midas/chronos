@@ -51,6 +51,14 @@ restarting)?
   tick (within grace) fires once; a slot missed beyond grace does **not** fire — both
   cases **coalesce** to the next future slot. Optional `--catch-up` fires exactly once.
 
+### Run limit (auto-pause)
+
+A recurring job may carry `--max-runs N`: it fires N times (only *actual* fires count —
+coalesced misses don't) and then sets **itself** to `paused`. The counter is persisted, so
+it survives restarts. Storage is schema-free: it lives under a reserved `_chronos` key in
+the `params` jsonb and is stripped before the target sees `params` (promoting it to
+first-class columns is a seam).
+
 `POLL_INTERVAL` (30s) ≪ `GRACE` (300s), so a normal tick is always inside the grace
 window and never mistaken for a misfire.
 
@@ -79,6 +87,10 @@ python -m chronos.cli add --kind one_shot --target telegram_ping --in 90 \
 # Add a recurring job (cron interpreted in Europe/Berlin):
 python -m chronos.cli add --kind recurring --target telegram_ping \
     --cron "0 9 * * *" --param text="good morning"
+
+# Recurring with second-resolution + auto-pause after 3 fires (the demo):
+python -m chronos.cli add --kind recurring --target noop \
+    --cron "* * * * * */15" --max-runs 3 --name demo-15s --param text="15s tick"
 
 python -m chronos.cli list
 python -m chronos.cli pause  <job_id>

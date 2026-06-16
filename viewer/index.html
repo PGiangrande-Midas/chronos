@@ -124,10 +124,11 @@ function renderSchedule(jobs){
           <span class="pill ${j.kind}">${j.kind}</span></td>
       <td class="mono">${j.target}</td>
       <td class="mono muted">${j.schedule}</td>
+      <td class="mono">${j.max_runs ? (j.run_count+'/'+j.max_runs) : (j.run_count||'—')}</td>
       <td class="mono">${fmtAbs(j.next_run_at)}<div class="rel">${rel(j.next_run_at)}</div></td>
       <td><span class="pill ${j.status}">${j.status}</span></td>
     </tr>`).join('');
-  el.innerHTML = `<table><thead><tr><th>Job</th><th>Target</th><th>Schedule</th><th>Next run (Berlin)</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+  el.innerHTML = `<table><thead><tr><th>Job</th><th>Target</th><th>Schedule</th><th>Runs</th><th>Next run (Berlin)</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function renderFires(fires){
@@ -136,14 +137,16 @@ function renderFires(fires){
   let rows = fires.map(f=>{
     const ok = f.trigger_ok!==false && f.success!==false;
     const cost = (f.cost_cents===null||f.cost_cents===undefined) ? 'null' : f.cost_cents;
+    const jid = f.job_id ? String(f.job_id).slice(0,8) : '—';
     return `<tr>
       <td class="mono">${fmtAbs(f.timestamp)}<div class="rel">${rel(f.timestamp)}</div></td>
+      <td class="mono muted" title="${f.job_id||''}">${jid}</td>
       <td class="mono">${f.target||'—'} <span class="pill ${f.kind||''}">${f.kind||''}</span></td>
       <td class="${ok?'ok':'err'}">${ok?'✓ fired':'✗ failed'}</td>
       <td class="mono muted">cost ${cost}</td>
     </tr>`;
   }).join('');
-  el.innerHTML = `<table><thead><tr><th>When (Berlin)</th><th>Target</th><th>Trigger</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+  el.innerHTML = `<table><thead><tr><th>When (Berlin)</th><th>job_id</th><th>Target</th><th>Trigger</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 load();

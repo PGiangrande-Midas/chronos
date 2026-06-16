@@ -18,6 +18,11 @@ from . import config
 from .models import Job
 from .schedule import TickDecision, initial_next_run
 
+# Run-limit state (max_runs / run_count) is stored under this reserved key inside the
+# params jsonb, so no schema migration is needed and the target never sees it (the
+# ticker fires with the clean params). Promoting it to first-class columns is a seam.
+_CONTROL_KEY = "_chronos"
+
 _cached: Optional[Client] = None
 
 
@@ -42,19 +47,32 @@ def _iso(dt: Optional[datetime]) -> Optional[str]:
 
 
 def _row_to_job(row: dict) -> Job:
+    params = dict(row.get("params") or {})
+    control = params.pop(_CONTROL_KEY, {}) or {}  # strip control out of the target payload
     return Job(
         id=row.get("id"),
         name=row.get("name"),
         kind=row["kind"],
         schedule=row["schedule"],
         target_name=row["target_name"],
-        params=row.get("params") or {},
+        params=params,
         status=row.get("status", "active"),
         catch_up_once=bool(row.get("catch_up_once", False)),
+        max_runs=control.get("max_runs"),
+        run_count=int(control.get("run_count", 0)),
         next_run_at=_parse_dt(row.get("next_run_at")),
         last_run_at=_parse_dt(row.get("last_run_at")),
         created_at=_parse_dt(row.get("created_at")),
     )
+
+
+def _stored_params(job: Job) -> dict:
+    """The clean target params with the reserved run-limit control re-attached, as it
+    is persisted in the jsonb column."""
+    stored = dict(job.params or {})
+    if job.max_runs is not None or job.run_count:
+        stored[_CONTROL_KEY] = {"max_runs": job.max_runs, "run_count": job.run_count}
+    return stored
 
 
 class JobStore:
@@ -87,11 +105,13 @@ class JobStore:
         last_run_at when we actually fired. Mutates the in-memory job too."""
         job.status = decision.new_status
         job.next_run_at = decision.new_next_run_at
+        job.run_count = decision.new_run_count
         if fired:
             job.last_run_at = now
         patch = {
             "status": decision.new_status,
             "next_run_at": _iso(decision.new_next_run_at),
+            "params": _stored_params(job),  # persists the updated run_count
         }
         if fired:
             patch["last_run_at"] = _iso(now)
@@ -111,7 +131,7 @@ class JobStore:
             "kind": job.kind,
             "schedule": job.schedule,
             "target_name": job.target_name,
-            "params": job.params,
+            "params": _stored_params(job),
             "status": job.status,
             "catch_up_once": job.catch_up_once,
             "next_run_at": _iso(job.next_run_at),

@@ -37,9 +37,17 @@ def telegram_ping(params: dict) -> dict:
         return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
 
 
+def noop(params: dict) -> dict:
+    """A side-effect-free target. Still a real fire: it goes through the registry and
+    is logged as a chronos Metis run. Handy for demos/tests where you want the run
+    record without pinging anyone."""
+    return {"ok": True, "detail": params.get("text", "noop")}
+
+
 def build_registry() -> TargetRegistry:
     """Wire the real targets. Add more here as the Pantheon grows (e.g. an
     atlas_workflow target wrapping asyncio.run(orchestrate(...)))."""
     reg = TargetRegistry()
     reg.register("telegram_ping", telegram_ping)
+    reg.register("noop", noop)
     return reg

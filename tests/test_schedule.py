@@ -61,9 +61,10 @@ def _one_shot(next_run_at, catch_up_once=False):
                next_run_at=next_run_at, catch_up_once=catch_up_once)
 
 
-def _recurring(next_run_at, catch_up_once=False):
+def _recurring(next_run_at, catch_up_once=False, max_runs=None, run_count=0):
     return Job(kind="recurring", schedule="0 9 * * *", target_name="t", params={},
-               next_run_at=next_run_at, catch_up_once=catch_up_once)
+               next_run_at=next_run_at, catch_up_once=catch_up_once,
+               max_runs=max_runs, run_count=run_count)
 
 
 def test_one_shot_on_time_fires_then_done():
@@ -118,3 +119,38 @@ def test_recurring_missed_with_catch_up_once_fires_exactly_once():
     assert d.fire is True
     assert d.new_status == "active"
     assert d.new_next_run_at == _utc(2026, 6, 16, 7)
+
+
+# --- run limit: recurring auto-pauses after max_runs fires ---
+
+def test_recurring_fire_increments_run_count_and_stays_active_below_limit():
+    job = _recurring(_utc(2026, 6, 16, 7), max_runs=3, run_count=0)
+    d = plan_tick(job, now=_utc(2026, 6, 16, 7), grace=GRACE)
+    assert d.fire is True
+    assert d.new_run_count == 1
+    assert d.new_status == "active"
+
+
+def test_recurring_auto_pauses_when_run_count_reaches_max_runs():
+    # 3rd fire (run_count 2 -> 3) hits the limit: fire this one, then pause.
+    job = _recurring(_utc(2026, 6, 16, 7), max_runs=3, run_count=2)
+    d = plan_tick(job, now=_utc(2026, 6, 16, 7), grace=GRACE)
+    assert d.fire is True
+    assert d.new_run_count == 3
+    assert d.new_status == "paused"
+
+
+def test_recurring_missed_does_not_increment_run_count():
+    # A coalesced (non-firing) slot must not count toward the limit.
+    job = _recurring(_utc(2026, 6, 10, 7), max_runs=3, run_count=1)
+    d = plan_tick(job, now=_utc(2026, 6, 16, 6), grace=GRACE)
+    assert d.fire is False
+    assert d.new_run_count == 1
+    assert d.new_status == "active"
+
+
+def test_recurring_without_limit_never_pauses_itself():
+    job = _recurring(_utc(2026, 6, 16, 7), run_count=99)
+    d = plan_tick(job, now=_utc(2026, 6, 16, 7), grace=GRACE)
+    assert d.fire is True
+    assert d.new_status == "active"

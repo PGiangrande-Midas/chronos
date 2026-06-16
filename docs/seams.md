@@ -45,7 +45,24 @@ structured jobs (when + what) and fires them. Turning *"remind me Tuesday at 9"*
 intent + NL, Chronos owns time + mechanics. The seam is the job-store itself: Hermes (or any
 agent) writes a row, Chronos fires it. Keeping this split is what keeps Chronos thin.
 
-## 5. Distributed / HA scheduling
+## 5. Run-limit as first-class columns
+
+A recurring job can auto-pause after `max_runs` fires (`--max-runs N`). The limit and the
+running count are persisted **schema-free**, under a reserved `_chronos` key inside the
+`params` jsonb, so the feature shipped without a migration; the db layer maps it to/from
+clean `Job.max_runs` / `Job.run_count` fields and strips it before the target sees
+`params`. The clean version is two real columns (`max_runs int`, `run_count int`) — better
+for indexing/queries ("show jobs near their limit") and avoids overloading the target
+payload column. Deferred to keep v1 migration-free.
+
+Related latency note: each fire opens a Metis `track()`, whose validator makes a synchronous
+Haiku verdict call in `__exit__`. That blocks the single ticker loop ~2–3s per fire (the
+fire itself is instant), so observed inter-fire wall-clock gaps drift a few seconds off the
+nominal cadence. The *schedule* is unaffected (it's an absolute grid); only the daemon's
+reaction time drifts. Making the Metis log fire-and-forget / async is a later seam. The
+verdict's cost lands on Metis, never on the chronos run (`cost_cents` stays null).
+
+## 6. Distributed / HA scheduling
 
 One process, one loop. No leader election, no sharding, no clustering. For a single laptop
 daemon this is correct. Horizontal scale would need the claim/lock from seam #1 plus a
