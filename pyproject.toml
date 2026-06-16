@@ -1,0 +1,24 @@
+[project]
+name = "chronos"
+version = "0.1.0"
+description = "Pantheon scheduler: a persistent job-store plus ticker that fires other agents/workflows at the right time. The first daemon; pure mechanics, no LLM calls."
+requires-python = ">=3.12"
+dependencies = [
+    "croniter",
+    "tzdata",            # IANA tz database (Windows ships none)
+    "supabase",
+    "python-dotenv",
+    "metis",
+    "fastapi",
+    "uvicorn",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["chronos*"]

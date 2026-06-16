@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chronos — Scheduler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0a0a; --panel:#121212; --line:#242424; --accent:#2563EB;
+    --text:#e8e8e8; --muted:#8a8a8a; --ok:#22c55e; --err:#ef4444; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:'Space Grotesk',sans-serif;line-height:1.5}
+  header{border-bottom:1px solid var(--line);padding:22px 32px;display:flex;
+         align-items:center;justify-content:space-between;gap:24px}
+  header h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-0.5px}
+  header h1 .mark{color:var(--accent)}
+  header .sub{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted)}
+  .sig{display:flex;gap:6px;align-items:center}
+  .sig div{width:14px;height:14px}
+  .sig .fill{background:var(--accent)}
+  .sig .frame{border:2px solid var(--accent)}
+  .sig .half{background:linear-gradient(135deg,var(--accent) 50%,transparent 50%);border:2px solid var(--accent)}
+
+  .bar{display:flex;align-items:center;gap:20px;padding:12px 32px;border-bottom:1px solid var(--line);
+       flex-wrap:wrap;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted)}
+  .bar b{color:var(--text);font-weight:500}
+  .bar .live{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .bar .live .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);
+                  box-shadow:0 0 8px var(--ok);animation:blink 2s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+  .layout{display:grid;grid-template-columns:1.5fr 1fr;gap:1px;background:var(--line)}
+  .col{background:var(--bg);min-height:calc(100vh - 132px)}
+  .col h2{font-family:'JetBrains Mono',monospace;font-size:12px;text-transform:uppercase;
+          letter-spacing:2px;color:var(--accent);margin:0;padding:18px 28px 10px}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;
+     letter-spacing:1.5px;color:var(--muted);font-weight:500}
+  tbody tr:hover{background:#101010}
+  .mono{font-family:'JetBrains Mono',monospace;font-size:12px}
+  .muted{color:var(--muted)}
+  .pill{font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;
+        letter-spacing:1px;padding:2px 8px;border-radius:3px;border:1px solid var(--line);display:inline-block}
+  .pill.active{color:var(--ok);border-color:var(--ok)}
+  .pill.paused{color:var(--warn);border-color:var(--warn)}
+  .pill.done{color:var(--muted)}
+  .pill.recurring{color:var(--accent);border-color:var(--accent)}
+  .pill.one_shot{color:var(--muted)}
+  .ok{color:var(--ok)} .err{color:var(--err)}
+  .rel{font-size:11px;color:var(--muted)}
+  .empty{padding:28px;color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px}
+  td .name{font-weight:500}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span class="mark">⏱</span> Chronos</h1>
+    <div class="sub">tag 9 · scheduling · the first daemon — pure mechanics, no LLM</div>
+  </div>
+  <div class="sig"><div class="fill"></div><div class="frame"></div><div class="half"></div></div>
+</header>
+
+<div class="bar">
+  <span><b id="c-active">0</b> active</span>
+  <span><b id="c-paused">0</b> paused</span>
+  <span><b id="c-done">0</b> done</span>
+  <span>·</span>
+  <span>next fire <b id="c-next">—</b></span>
+  <span class="live"><span class="dot"></span> live · refresh 5s</span>
+</div>
+
+<div class="layout">
+  <div class="col">
+    <h2>Schedule</h2>
+    <div id="schedule"></div>
+  </div>
+  <div class="col">
+    <h2>Fire log · metis runs (agent=chronos)</h2>
+    <div id="fires"></div>
+  </div>
+</div>
+
+<script>
+const fmtAbs = s => s ? new Date(s).toLocaleString('de-DE',{timeZone:'Europe/Berlin'}) : '—';
+function rel(s){
+  if(!s) return '';
+  const d=(new Date(s)-new Date())/1000, a=Math.abs(d);
+  const u = a<60?[a,'s']: a<3600?[a/60,'min']: a<86400?[a/3600,'h']:[a/86400,'d'];
+  const n=Math.round(u[0]);
+  return d>=0 ? `in ${n}${u[1]}` : `${n}${u[1]} ago`;
+}
+
+async function load(){
+  try{
+    const [sched, fires] = await Promise.all([
+      fetch('/api/schedule').then(r=>r.json()),
+      fetch('/api/fires').then(r=>r.json()),
+    ]);
+    renderSchedule(sched.jobs||[]);
+    renderFires(fires.fires||[]);
+  }catch(e){ /* keep last view on transient error */ }
+}
+
+function renderSchedule(jobs){
+  const active = jobs.filter(j=>j.status==='active');
+  document.getElementById('c-active').textContent = active.length;
+  document.getElementById('c-paused').textContent = jobs.filter(j=>j.status==='paused').length;
+  document.getElementById('c-done').textContent   = jobs.filter(j=>j.status==='done').length;
+  const upcoming = active.map(j=>j.next_run_at).filter(Boolean).sort()[0];
+  document.getElementById('c-next').textContent = upcoming ? rel(upcoming) : '—';
+
+  const el = document.getElementById('schedule');
+  if(!jobs.length){ el.innerHTML='<div class="empty">No jobs yet. Add one: python -m chronos.cli add ...</div>'; return; }
+  let rows = jobs.map(j=>`
+    <tr>
+      <td><div class="name">${j.name||'<span class=muted>—</span>'}</div>
+          <span class="pill ${j.kind}">${j.kind}</span></td>
+      <td class="mono">${j.target}</td>
+      <td class="mono muted">${j.schedule}</td>
+      <td class="mono">${fmtAbs(j.next_run_at)}<div class="rel">${rel(j.next_run_at)}</div></td>
+      <td><span class="pill ${j.status}">${j.status}</span></td>
+    </tr>`).join('');
+  el.innerHTML = `<table><thead><tr><th>Job</th><th>Target</th><th>Schedule</th><th>Next run (Berlin)</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function renderFires(fires){
+  const el = document.getElementById('fires');
+  if(!fires.length){ el.innerHTML='<div class="empty">No fires logged yet.</div>'; return; }
+  let rows = fires.map(f=>{
+    const ok = f.trigger_ok!==false && f.success!==false;
+    const cost = (f.cost_cents===null||f.cost_cents===undefined) ? 'null' : f.cost_cents;
+    return `<tr>
+      <td class="mono">${fmtAbs(f.timestamp)}<div class="rel">${rel(f.timestamp)}</div></td>
+      <td class="mono">${f.target||'—'} <span class="pill ${f.kind||''}">${f.kind||''}</span></td>
+      <td class="${ok?'ok':'err'}">${ok?'✓ fired':'✗ failed'}</td>
+      <td class="mono muted">cost ${cost}</td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<table><thead><tr><th>When (Berlin)</th><th>Target</th><th>Trigger</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
