@@ -4,17 +4,18 @@ version = "0.1.0"
 description = "Pantheon scheduler: a persistent job-store plus ticker that fires other agents/workflows at the right time. The first daemon; pure mechanics, no LLM calls."
 requires-python = ">=3.12"
 dependencies = [
-    "croniter",
-    "tzdata",            # IANA tz database (Windows ships none)
-    "supabase",
-    "python-dotenv",
+    "croniter==6.2.2",
+    "tzdata==2026.2",            # IANA tz database (Windows ships none)
+    "supabase==2.31.0",
+    "python-dotenv==1.2.2",
+    # Local Pantheon package, installed editable (see README); not pinned here.
     "metis",
-    "fastapi",
-    "uvicorn",
+    "fastapi==0.136.3",
+    "uvicorn==0.49.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest==9.0.3"]
 
 [build-system]
 requires = ["setuptools>=68"]
